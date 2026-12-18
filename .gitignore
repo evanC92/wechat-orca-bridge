@@ -1,0 +1,23 @@
+.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+dist/
+build/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.DS_Store
+*.png
+*.db
+*.db-wal
+*.db-shm
+
+# Local configuration and secrets
+config.toml
+.env
+.env.*
+
+# Internal task reports
+result.md

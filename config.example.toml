@@ -1,0 +1,173 @@
+# wechat-orca-bridge example configuration.
+# Copy to ~/.config/wechat-orca-bridge/config.toml (mode 0600) and edit as needed.
+
+allow_from = ["<your-ilink-user-id>"]
+inbox_dir = "~/.local/share/wechat-orca-bridge/inbox"
+default_route = "default"
+
+[http_api]
+enabled = true
+host = "127.0.0.1"
+port = 8789
+bearer_token = "<replace-with-a-long-random-string>"
+
+[poll]
+long_poll_timeout_ms = 35000
+wait_timeout_sec = 600
+text_chunk_limit = 2000
+send_ack = true
+
+# ---------------------------------------------------------------------------
+# Static routes
+# ---------------------------------------------------------------------------
+[routes.default]
+target_type = "bot"
+prefixes = ["/assistant", "/personal", "@assistant"]
+keywords = []
+agent = "claude"
+bot_name = "assistant"
+ack_message = "Received, forwarding to assistant…"
+description = "Default route (assistant)"
+
+[routes.work]
+target_type = "bot"
+prefixes = ["/work", "@work"]
+keywords = []
+agent = "antigravity"
+bot_name = "work"
+ack_message = "Received, forwarding to work…"
+description = "Work projects route (work)"
+
+[routes.strategy]
+target_type = "worktree"
+prefixes = ["@strategy", "/strategy"]
+keywords = []
+agent = "claude"
+worktree_selector = "path:~/projects/strategy"
+repo_path = "~/projects/strategy"
+ack_message = "Received, forwarding to strategy…"
+description = "Research archive and strategy analysis (strategy)"
+
+# ---------------------------------------------------------------------------
+# WeCom AI bot (API mode / long connection) adapter
+# ---------------------------------------------------------------------------
+# Shares config.toml with the personal WeChat bridge; if [wecom] is missing or
+# enabled=false, existing login/run/send/launchd commands are unaffected.
+#
+# Credential lookup order: bot_id/secret fields > *_env variables >
+#   WECOM_BOT_ID_<BOT_NAME_UPPER>/WECOM_SECRET_<BOT_NAME_UPPER> >
+#   WECOM_BOT_ID/WECOM_SECRET.
+# Prefer secret_env over writing secrets into this file.
+[wecom]
+enabled = true
+ws_url = "wss://openws.work.weixin.qq.com"
+heartbeat_interval_sec = 30
+reconnect_base_delay_sec = 2.0
+reconnect_max_delay_sec = 60.0
+# Reuses top-level inbox_dir by default; uncomment to override:
+# inbox_dir = "~/.local/share/wechat-orca-bridge/inbox"
+send_ack = true
+ack_message = "Received, working on it…"
+max_concurrent_tasks = 4
+max_sends_per_minute = 25
+# Expose the local HTTP API (including /wecom/send) from the WeCom service.
+http_api_enabled = true
+
+# Bot 1: primary user's WeCom bot, routes to the assistant bot by default.
+[[wecom.bots]]
+name = "personal"
+bot_id = "YOUR_WECOM_BOT_ID_1"
+secret_env = "WECOM_SECRET_PERSONAL"
+orca_bot = "assistant"
+agent = "claude"
+# Display names used to match group @-mentions (one or more).
+mention_names = ["assistant-bot"]
+# Empty means no restriction; fill with allowed userids to enable an allowlist.
+allow_users = []
+ack_message = "Received, forwarding to assistant…"
+welcome_message = "Hi, I'm the assistant. Send a message to get started."
+
+# Per-sender override inside the same bot (orca_bot or route).
+[[wecom.bots.user_routes]]
+userid = "USER_TWO_ID"
+orca_bot = "work"
+
+# Bot 2: another user's WeCom bot, routes to work by default.
+[[wecom.bots]]
+name = "work"
+bot_id = "YOUR_WECOM_BOT_ID_2"
+secret_env = "WECOM_SECRET_WORK"
+orca_bot = "work"
+route = "work"
+agent = "antigravity"
+mention_names = ["work-bot"]
+allow_users = ["USER_TWO_ID"]
+welcome_message = "Hi, I'm the work assistant."
+
+[[wecom.bots.user_routes]]
+userid = "USER_ONE_ID"
+orca_bot = "assistant"
+
+# ---------------------------------------------------------------------------
+# Feishu (Lark) self-built app bot (long connection) adapter
+# ---------------------------------------------------------------------------
+# Shares config.toml with the other adapters; if [feishu] is missing or
+# enabled=false, existing login/run/send/wecom-* commands are unaffected.
+#
+# Credential lookup order: app_id/app_secret fields > *_env variables >
+#   FEISHU_APP_ID_<BOT_NAME_UPPER>/FEISHU_APP_SECRET_<BOT_NAME_UPPER> >
+#   FEISHU_APP_ID/FEISHU_APP_SECRET.
+# Prefer app_secret_env over writing secrets into this file.
+[feishu]
+enabled = true
+base_url = "https://open.feishu.cn"
+heartbeat_interval_sec = 30
+reconnect_base_delay_sec = 2.0
+reconnect_max_delay_sec = 60.0
+# Reuses top-level inbox_dir by default; uncomment to override:
+# inbox_dir = "~/.local/share/wechat-orca-bridge/inbox"
+send_ack = true
+ack_message = "Received, working on it…"
+text_chunk_limit = 2000
+max_concurrent_tasks = 4
+# 0 disables local rate limiting (Feishu applies server-side limits).
+max_sends_per_minute = 0
+# Expose the local HTTP API (including /feishu/send) from the Feishu service.
+http_api_enabled = true
+
+# Bot 1: primary user's Feishu self-built app, routes to assistant by default.
+[[feishu.bots]]
+name = "personal"
+app_id = "cli_your_personal_app_id"
+app_secret_env = "FEISHU_APP_SECRET_PERSONAL"
+orca_bot = "assistant"
+agent = "claude"
+# Display names for group @-mentions (one or more; also matched by bot open_id).
+mention_names = ["assistant-bot"]
+# Empty means no restriction; otherwise open_id / user_id / union_id allowlist.
+allow_users = []
+ack_message = "Received, forwarding to assistant…"
+welcome_message = "Hi, I'm the assistant. Send a message to get started."
+# Optional: skip bot/v3/info lookup and set the bot's open_id directly.
+# bot_open_id = "ou_xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+
+# Per-sender override by open_id / user_id / union_id.
+[[feishu.bots.user_routes]]
+open_id = "ou_user_two_open_id"
+orca_bot = "work"
+
+# Bot 2: another user's Feishu self-built app, routes to work by default.
+[[feishu.bots]]
+name = "work"
+app_id = "cli_your_work_app_id"
+app_secret_env = "FEISHU_APP_SECRET_WORK"
+orca_bot = "work"
+route = "work"
+agent = "antigravity"
+mention_names = ["work-bot"]
+allow_users = ["ou_user_two_open_id"]
+welcome_message = "Hi, I'm the work assistant."
+
+[[feishu.bots.user_routes]]
+open_id = "ou_user_one_open_id"
+orca_bot = "assistant"
